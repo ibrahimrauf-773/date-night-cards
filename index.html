@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Date Night Cards</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#ffe9f0;--ink:#3b1330;--muted:#8a5a79;--chip:#fff;--line:#f3b9cd;--paper:#fffafc;--c:#ff5c8a;--ok:#12a89b;--wait:#ff9f43;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#2a0f26;--ink:#ffe9f0;--muted:#d9a3bf;--chip:#3d1836;--line:#6b2e5c;--paper:#4a1c41}}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{height:100%}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:flex;flex-direction:column;align-items:center;padding:24px 16px 28px}
+h1{font-size:clamp(1.9rem,8vw,2.8rem);font-weight:800;margin:6px 0 2px;letter-spacing:-.02em;text-align:center}
+.sub{margin:0 0 20px;color:var(--muted);text-align:center}
+section,main{width:min(88vw,340px);display:flex;flex-direction:column;gap:14px}
+main{align-items:center;width:100%}
+input{font:inherit;font-weight:700;text-align:center;color:var(--ink);background:var(--chip);border:2px solid var(--line);border-radius:12px;padding:12px 10px;width:100%}
+input:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.btn{font:inherit;font-weight:800;font-size:1.05rem;border:0;border-radius:999px;background:var(--ink);color:var(--bg);padding:14px 30px;cursor:pointer}
+.btn.alt{background:var(--chip);color:var(--ink);border:2px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px}.row input{flex:1;letter-spacing:.2em;text-transform:uppercase}
+.or{text-align:center;color:var(--muted);margin:2px 0}
+.codebox{text-align:center}.codebox b{display:block;font-size:2.4rem;letter-spacing:.18em;margin-top:4px}
+.slots{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.slots li{display:flex;align-items:center;gap:10px;background:var(--chip);border:2px solid var(--line);border-radius:14px;padding:12px 14px}
+.slots i{width:12px;height:12px;border-radius:50%;border:2px solid var(--muted);flex:none}
+.slots li[data-st="1"] i{background:var(--wait);border-color:var(--wait)}
+.slots li[data-st="2"] i{background:var(--ok);border-color:var(--ok)}
+.slots b{flex:1}.slots span{color:var(--muted)}
+.note{margin:0;text-align:center;color:var(--muted)}
+.stage{perspective:1000px;width:min(88vw,340px);aspect-ratio:5/7;max-height:62vh}
+.card{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;height:100%;position:relative;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,1.2,.4,1)}
+.card.flip{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;border-radius:22px;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:26px;text-align:center;box-shadow:0 14px 30px rgba(59,19,48,.22)}
+.back{background:var(--c);color:#fff;border:6px solid var(--paper)}
+.back .big{font-size:5rem;line-height:1}.back b{font-size:1.3rem;margin-top:12px}
+.front{background:var(--paper);border:6px solid var(--c);transform:rotateY(180deg)}
+.front .tag{font-weight:800;color:var(--c);margin-bottom:14px}
+.front p{font-size:clamp(1.2rem,5.4vw,1.55rem);font-weight:700;line-height:1.3;margin:0}
+.turn{margin-top:16px;font-weight:800;color:var(--c)}
+.meta{margin:16px 0 4px;color:var(--muted)}.next{margin:0 0 14px;font-weight:800}
+@media (prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body>
+<h1>Date Night Cards</h1>
+<p class="sub">Two phones, one deck, taking turns.</p>
+
+<section id="home">
+  <input id="me" maxlength="16" placeholder="Your name" aria-label="Your name">
+  <button class="btn" id="start">Start a game</button>
+  <p class="or">or join your partner</p>
+  <div class="row">
+    <input id="code" maxlength="5" placeholder="CODE" aria-label="Game code" autocapitalize="characters" autocomplete="off">
+    <button class="btn alt" id="join">Join</button>
+  </div>
+</section>
+
+<section id="lobby" hidden>
+  <div class="codebox">Game code<b id="codeshow"></b></div>
+  <ul class="slots">
+    <li id="s0" data-st="1"><i></i><b>You</b><span>Not ready</span></li>
+    <li id="s1" data-st="0"><i></i><b>Partner</b><span>Not here yet</span></li>
+  </ul>
+  <button class="btn" id="ready" aria-pressed="false">I’m ready</button>
+  <p class="note" id="lmsg"></p>
+</section>
+
+<main id="game" hidden>
+  <div class="stage"><button class="card" id="card" aria-live="polite">
+    <div class="face back"><div class="big" aria-hidden="true">💞</div><b>Date night deck</b></div>
+    <div class="face front"><div class="tag">💞 Date night</div><p id="q"></p><div class="turn" id="turn"></div></div>
+  </button></div>
+  <div class="meta" id="meta"></div>
+  <div class="next" id="next"></div>
+  <button class="btn" id="draw">Draw a card</button>
+</main>
+
+<script>
+const DECK=[
+"What’s a small moment with me that you still think about?","What’s something you’re looking forward to that we haven’t planned yet?","When did you first feel like we really clicked?","What’s one thing I do that makes you feel most cared for?","What dream have you been quietly holding onto?","What’s a worry you’d like me to understand better?","If we could relive one day together, which would you pick?","What’s something you’ve learned from me?","What does a perfect ordinary day with me look like?","What are you proud of this year that you haven’t told me yet?","What’s a tradition you’d love for us to start?","What’s one thing you’d like us to do more of?",
+"Give me three words that describe me, and one that’s weirdly specific.","Plan our dream road trip in 30 seconds: first stop, snack and a song.","What would our reality show be called?","Guess my go-to order at your favorite restaurant.","Which famous couple are we most like?","Invent a secret handshake for us. Now do it.","Who would survive longer on a deserted island, and why?","What’s my most endearing habit? Now my most dramatic one?","If we had a couple’s theme song, what would it be?","Re-enact how we first met, as dramatically as you can.","What’s the best gift I’ve ever given you?","Pick a pet we’d adopt together and name it.",
+"What was your first impression of me?","What do I do that’s attractive without even trying?","Which outfit of mine makes you do a double take?","What compliment have you been meaning to give me?","Where would you take me for a surprise date?","Give me a look that says “I’m into you.” No words.","What song makes you think of me?","What could I say right now that would make you blush?","Give me your best pickup line. I’ll rate it out of ten.","If you could pick a pet name for me, what would it be?","Where would you want to slow dance with me?","What’s the most romantic thing you’ve ever imagined us doing?"];
+const $=i=>document.getElementById(i);
+const MY=Math.random().toString(36).slice(2,10),SEED=Math.floor(Math.random()*1e9);
+let es=null,base="",myName="",ready=false,started=false,starting=false,myIdx=0,names=["Player 1","Player 2"],oid=null;
+let shown=0,gn=0,order=[],pos=-1,turn=-1,busy=false;
+const others={};
+const firstOther=()=>{const k=Object.keys(others)[0];return k?{id:k,...others[k]}:null;};
+function sshuffle(a,s){let t=s;const r=()=>{t|=0;t=t+0x6D2B79F5|0;let x=Math.imul(t^t>>>15,1|t);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296;};a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function send(extra){
+  const body=JSON.stringify(Object.assign({id:MY,name:myName,ready,seed:SEED,n:gn},extra||{}));
+  fetch(base,{method:"POST",body}).catch(()=>{});
+}
+function connect(code){
+  $("home").hidden=true;$("lobby").hidden=false;$("codeshow").textContent=code;
+  base="https://ntfy.sh/datenight-"+code.toLowerCase();
+  renderLobby();
+  try{es=new EventSource(base+"/sse");}catch(err){$("lmsg").textContent="Can’t connect from here. Open this page from its hosted link in your browser.";return;}
+  es.onerror=()=>{
+    if(started||firstOther())return;
+    fetch(base+"/json?poll=1").then(r=>{$("lmsg").textContent=r.ok?"Reconnecting…":"Game service refused the connection (code "+r.status+"). Try Wi-Fi.";}).catch(()=>{$("lmsg").textContent="Can’t reach the game service from this phone. Try Wi-Fi or turn off any VPN or content blocker.";});
+  };
+  es.onopen=()=>{send({hello:true});renderLobby();};
+  es.onmessage=e=>{
+    let m;try{const d=JSON.parse(e.data);if(d.event!=="message")return;m=JSON.parse(d.message);}catch(_){return;}
+    if(!m||typeof m.id!=="string"||m.id===MY)return;
+    others[m.id]={name:String(m.name||"").trim().slice(0,16),ready:!!m.ready,seed:+m.seed||0,n:+m.n||0};
+    if(m.hello)send();
+    else if(started&&others[m.id].n<gn)send();
+    renderLobby();sync();
+  };
+}
+function setSlot(i,name,txt,st){const li=$("s"+i);li.dataset.st=st;li.querySelector("b").textContent=name;li.querySelector("span").textContent=txt;}
+function renderLobby(){
+  if(started)return;
+  const o=firstOther(),on=o&&o.name?o.name:"Partner";
+  setSlot(0,myName||"You",ready?"Ready":"Not ready",ready?2:1);
+  setSlot(1,on,!o?"Not here yet":o.ready?"Ready":"Here, not ready",!o?0:o.ready?2:1);
+  $("lmsg").textContent=!o?"Tell your partner the code above and wait for them to join.":!ready?"Tap “I’m ready” when you are.":!o.ready?"Waiting for "+on+" to be ready…":"You’re both ready. Starting…";
+  if(ready&&o&&o.ready&&!starting){starting=true;setTimeout(startGame,900);}
+}
+function startGame(){
+  const o=firstOther();if(!o){starting=false;return;}
+  oid=o.id;
+  const ids=[MY,oid].sort();myIdx=ids[0]===MY?0:1;
+  const mine=myName||"Player "+(myIdx+1),theirs=o.name||"Player "+(2-myIdx);
+  names=myIdx===0?[mine,theirs]:[theirs,mine];
+  started=true;
+  order=sshuffle(DECK.map((_,i)=>i),(SEED+o.seed)>>>0);
+  gn=Math.max(gn,o.n);shown=gn;pos=gn?(gn-1)%order.length:-1;turn=gn?(gn-1)%2:-1;
+  $("lobby").hidden=true;$("game").hidden=false;
+  $("meta").textContent=order.length+" cards in this deck";
+  updateNext();uiLive();
+}
+const updateNext=()=>{$("next").textContent=(turn<0?"First up: ":"Next up: ")+names[(turn+1)%2];};
+function uiLive(){
+  const mine=gn%2===myIdx,b=$("draw");
+  b.disabled=!mine;
+  b.textContent=mine?"Draw a card":"Waiting for "+names[gn%2]+"…";
+}
+function draw(){
+  if(busy)return;busy=true;
+  const card=$("card");
+  const show=()=>{
+    pos++;shown++;if(pos>=order.length)pos=0;
+    $("q").textContent=DECK[order[pos]];
+    turn=(turn+1)%2;
+    $("turn").textContent=names[turn]+", you’re up";
+    $("meta").textContent="Card "+(pos+1)+" of "+order.length;
+    updateNext();
+    card.classList.add("flip");
+    setTimeout(()=>busy=false,600);
+  };
+  if(card.classList.contains("flip")){card.classList.remove("flip");setTimeout(show,320);}else show();
+}
+function sync(){
+  if(!started)return;
+  const o=others[oid];if(o&&o.n>gn)gn=o.n;
+  uiLive();
+  if(gn>shown){if(busy)setTimeout(sync,200);else{draw();setTimeout(sync,700);}}
+}
+function tap(){
+  if(!started||busy||gn>shown||gn%2!==myIdx)return;
+  gn++;send();sync();
+}
+$("card").onclick=tap;$("draw").onclick=tap;
+$("me").addEventListener("input",e=>{myName=e.target.value.trim().slice(0,16);});
+$("start").onclick=()=>{
+  const A="ABCDEFGHJKMNPQRSTUVWXYZ23456789";let c="";for(let i=0;i<5;i++)c+=A[Math.floor(Math.random()*A.length)];
+  connect(c);
+};
+$("join").onclick=()=>{
+  const c=$("code").value.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(c.length!==5){$("code").focus();return;}
+  connect(c);
+};
+$("ready").onclick=()=>{
+  ready=!ready;$("ready").textContent=ready?"Not ready yet":"I’m ready";
+  $("ready").setAttribute("aria-pressed",ready);
+  send();renderLobby();
+};
+</script>
+</body>
+</html>
