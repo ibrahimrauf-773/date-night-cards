@@ -92,28 +92,75 @@ let shown=0,gn=0,order=[],pos=-1,turn=-1,busy=false;
 const others={};
 const firstOther=()=>{const k=Object.keys(others)[0];return k?{id:k,...others[k]}:null;};
 function sshuffle(a,s){let t=s;const r=()=>{t|=0;t=t+0x6D2B79F5|0;let x=Math.imul(t^t>>>15,1|t);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296;};a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
-function send(extra){
-  const body=JSON.stringify(Object.assign({id:MY,name:myName,ready,seed:SEED,n:gn},extra||{}));
-  fetch(base,{method:"POST",body}).catch(()=>{});
+const NT="https://ntfy.sh/datenight-",SB="https://amnzlybltxusoymuzwug.supabase.co/rest/v1/dnc_msgs",SBK="sb_publishable_6B8vaKZvgSu_ZAcXg9YTaw_2FlUDCDs";
+let topic="",rl=[],seen={},SEQ=0;
+const mkid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
+const tmo=ms=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal;};
+function handle(raw){
+  let m;try{m=JSON.parse(raw);}catch(_){return;}
+  if(!m||typeof m.id!=="string"||m.id===MY)return;
+  if(m.mid){if(seen[m.mid])return;seen[m.mid]=1;}
+  const prev=others[m.id];
+  if(prev&&typeof m.s==="number"&&typeof prev.s==="number"&&m.s<prev.s)return;
+  others[m.id]={name:String(m.name||"").trim().slice(0,16),ready:!!m.ready,seed:+m.seed||0,n:+m.n||0,s:typeof m.s==="number"?m.s:(prev?prev.s:0)};
+  if(m.hello)send();
+  else if(started&&others[m.id].n<gn)send();
+  renderLobby();sync();
 }
+const R_NT={cur:null,fails:0,run:false,slow:false,
+  delay:()=>R_NT.slow?10000:2500,
+  post(body){return fetch(NT+topic,{method:"POST",body,signal:tmo(8000)}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(j=>{if(R_NT.cur===null&&j&&j.time)R_NT.cur=j.time;});},
+  poll(){
+    if(R_NT.cur===null)return Promise.resolve();
+    return fetch(NT+topic+"/json?poll=1&since="+(R_NT.cur-1)+"&_="+Date.now(),{cache:"no-store",signal:tmo(8000)}).then(r=>{R_NT.slow=r.status===429;if(!r.ok)throw new Error(r.status);return r.text();}).then(t=>{
+      t.split("\n").forEach(l=>{if(!l.trim())return;let d;try{d=JSON.parse(l);}catch(_){return;}if(d.event!=="message")return;if(d.time>R_NT.cur)R_NT.cur=d.time;handle(d.message);});
+    });
+  }};
+const R_SB={cur:null,fails:0,run:false,slow:false,
+  delay:()=>1000,
+  post(body){return fetch(SB+"?select=id",{method:"POST",headers:{apikey:SBK,"Content-Type":"application/json",Prefer:"return=representation"},body:JSON.stringify({topic:topic,body:body}),signal:tmo(8000)}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(j=>{if(R_SB.cur===null&&j&&j[0])R_SB.cur=j[0].id;});},
+  poll(){
+    if(R_SB.cur===null)return Promise.resolve();
+    return fetch(SB+"?select=id,body&topic=eq."+topic+"&id=gt."+(R_SB.cur-3)+"&order=id.asc&limit=200",{headers:{apikey:SBK},cache:"no-store",signal:tmo(8000)}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(rows=>{
+      rows.forEach(w=>{if(w.id>R_SB.cur)R_SB.cur=w.id;handle(w.body);});
+    });
+  }};
+function loop(r){
+  if(!r.run)return;
+  r.poll().then(()=>{r.fails=0;}).catch(()=>{r.fails++;}).then(()=>{setTimeout(()=>loop(r),r.delay());});
+}
+function send(extra,only){
+  const body=JSON.stringify(Object.assign({id:MY,name:myName,ready,seed:SEED,n:gn,mid:mkid(),s:++SEQ},extra||{}));
+  rl.forEach(r=>{
+    if(only&&r!==only)return;
+    const go=k=>r.post(body).then(()=>{r.fails=0;}).catch(()=>{if(k<3)setTimeout(()=>go(k+1),1000*(k+1));else r.fails++;});
+    go(0);
+  });
+}
+function wake(){
+  if(!topic)return;
+  send({hello:true});
+  rl.forEach(r=>{if(r.run)r.poll().catch(()=>{});});
+}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")wake();});
+addEventListener("pageshow",e=>{if(e.persisted)wake();});
+addEventListener("online",wake);
 function connect(code){
   $("home").hidden=true;$("lobby").hidden=false;$("codeshow").textContent=code;
-  base="https://ntfy.sh/datenight-"+code.toLowerCase();
+  topic=code.toLowerCase();
+  rl=[R_NT,R_SB];
   renderLobby();
-  try{es=new EventSource(base+"/sse");}catch(err){$("lmsg").textContent="Can’t connect from here. Open this page from its hosted link in your browser.";return;}
-  es.onerror=()=>{
+  try{
+    es=new EventSource(NT+topic+"/sse");
+    es.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.event==="message")handle(d.message);}catch(_){}};
+  }catch(err){es=null;}
+  send({hello:true});
+  rl.forEach(r=>{r.run=true;loop(r);});
+  setInterval(()=>{if(document.visibilityState!=="hidden")send(null,R_SB);},4000);
+  setInterval(()=>{
     if(started||firstOther())return;
-    fetch(base+"/json?poll=1").then(r=>{$("lmsg").textContent=r.ok?"Reconnecting…":"Game service refused the connection (code "+r.status+"). Try Wi-Fi.";}).catch(()=>{$("lmsg").textContent="Can’t reach the game service from this phone. Try Wi-Fi or turn off any VPN or content blocker.";});
-  };
-  es.onopen=()=>{send({hello:true});renderLobby();};
-  es.onmessage=e=>{
-    let m;try{const d=JSON.parse(e.data);if(d.event!=="message")return;m=JSON.parse(d.message);}catch(_){return;}
-    if(!m||typeof m.id!=="string"||m.id===MY)return;
-    others[m.id]={name:String(m.name||"").trim().slice(0,16),ready:!!m.ready,seed:+m.seed||0,n:+m.n||0};
-    if(m.hello)send();
-    else if(started&&others[m.id].n<gn)send();
-    renderLobby();sync();
-  };
+    if(rl.every(r=>r.fails>=3))$("lmsg").textContent="Can’t reach the game service from this phone. Try Wi-Fi or turn off any VPN or content blocker.";
+  },2000);
 }
 function setSlot(i,name,txt,st){const li=$("s"+i);li.dataset.st=st;li.querySelector("b").textContent=name;li.querySelector("span").textContent=txt;}
 function renderLobby(){
